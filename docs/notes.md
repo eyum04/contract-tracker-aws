@@ -783,3 +783,32 @@ Terraform is basically an instruction booklet for AWS. Instead of clicking throu
 **Mistake:** I pasted one of my notes blocks into the bottom of the README instead of docs/notes.md, so build-log text was showing on the front page. I noticed it when I looked at the page the way a stranger would, and I moved it.
 
 **Lesson:** Look at the public page in a private window before you share the link.
+
+
+## Docker: packing the app into a container (local)
+
+Lots of jobs ask for Docker, so I started on it. First I wanted the app running in a container on my laptop before touching AWS.
+
+**What I did**
+- My Flask app was hidden inside the EC2 startup script (user_data), so I copied it out into its own file, `app/app.py` (96 lines).
+- Wrote `app/requirements.txt` (flask, gunicorn, boto3, psycopg2-binary). It's the shopping list the build installs from.
+- Wrote a 7 line `app/Dockerfile`: start from python:3.12-slim, copy in the list, pip install, copy in app.py, then start it with gunicorn on port 8080. It's the same start command the EC2 servers use.
+- `docker build -t contract-tracker .` made the image. `docker run` started it as a container.
+
+**What I learned**
+- Image = the packed box. Container = the box opened and running. I kept mixing these up until I ran both.
+- `curl localhost:8080/health` returned `ok`, so the app runs inside the container.
+- The home page gave a 500 error. `docker logs ct` showed `NoCredentialsError`. The container has no AWS login. On EC2 the instance role gave it one. In ECS a task role will do that job. I didn't put my keys in it to get around it.
+- The app reads its settings (bucket, secret, db host) from environment variables, so the same image can run anywhere. For the test I gave it fake values with `-e`.
+- My Mac is arm64 (Apple chip). AWS may want x86, so I'll need to watch for that.
+
+**Mistakes**
+- Typed `contract tracker` with a space instead of a hyphen. Docker thought it was a different image and tried to download it.
+- Typed `wc -1` (the number one) instead of `wc -l`.
+- `echo ".DS_Store" >> .gitignore` got stuck on the end of a comment line because the file didn't end with a line break. So it did nothing until I fixed it by hand.
+
+**Cleanup**
+- `docker stop ct` and `docker rm ct`. The image stays on my computer.
+- PR went through the same GitHub Actions pipeline and passed.
+
+**Next:** push the image to ECR (AWS's place to store images), then run it on ECS Fargate with Terraform.
