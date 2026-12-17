@@ -472,3 +472,18 @@ output "app_url" {
   description = "Address of the app, printed when the stack is up"
   value       = var.stack_up ? "http://${aws_lb.app[0].dns_name}" : "stack is off"
 }
+
+
+resource "aws_ecr_repository" "app" {
+  name                 = "ct-tf-app"
+  image_tag_mutability = "IMMUTABLE"
+  force_delete         = true
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  tags = {
+    Name = "ct-tf-app"
+  }
+}
