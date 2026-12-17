@@ -812,3 +812,26 @@ Lots of jobs ask for Docker, so I started on it. First I wanted the app running 
 - PR went through the same GitHub Actions pipeline and passed.
 
 **Next:** push the image to ECR (AWS's place to store images), then run it on ECS Fargate with Terraform.
+
+
+## Docker: pushing the image to ECR
+
+Next step after the local container was getting the image somewhere AWS can pull it from. That's ECR.
+
+**What I did**
+- Added an `aws_ecr_repository` to main.tf (name ct-tf-app, immutable tags, scan on push). Plan said 1 to add and I applied it. ECR isn't behind stack_up because it only costs storage, which is pennies.
+- Checkov found a new one: ECR should be encrypted with KMS. I fixed it by adding an `encryption_configuration` block with type KMS. Changing that forced Terraform to replace the repo (destroy and recreate). That was fine because the repo was still empty, but it would have deleted images if I'd waited. After the fix Checkov said 111 passed and 11 failed, so the same 11 as before.
+- Updated the README from 108 passed to 111.
+- Logged Docker in to ECR with `aws ecr get-login-password | docker login`. It's a temporary password that lasts about 12 hours, so no keys are stored.
+- Tagged the image with the repo address and `v1`, then pushed it. Checked with `aws ecr describe-images` that v1 is there.
+
+**What I learned**
+- Tagging doesn't copy anything. It adds a second name to the same image, and `docker push` reads that name to know where to send it.
+- With immutable tags you can only use a tag once, so the next version has to be v2.
+- My Mac has an Apple chip, so the image is ARM. ECS will have to be set to ARM or it will fail with an exec format error.
+
+**Mistakes**
+- The first login attempt said `command not found: docker`. Docker Desktop wasn't running. Starting it and opening a new terminal fixed it.
+- I pasted a screenshot with my account number in it. I'm covering that now, and I keep it out of the repo.
+
+**Next:** run the image on ECS Fargate with Terraform, behind the same load balancer, under the stack_up switch.
