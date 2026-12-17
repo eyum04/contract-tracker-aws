@@ -102,7 +102,7 @@ Every pull request, and every push to `main`, runs a workflow (`.github/workflow
 
 ## Security scan (Checkov)
 
-The pipeline also runs Checkov on the Terraform. For now it's report-only, so it lists findings but doesn't fail the build. I fixed the cheap ones (descriptions on every security group rule, tags copied to database snapshots, the default security group locked down, and an S3 lifecycle rule). It's now 108 passed and 11 failed, and I left those 11 on purpose:
+The pipeline also runs Checkov on the Terraform. For now it's report-only, so it lists findings but doesn't fail the build. I fixed the cheap ones (descriptions on every security group rule, tags copied to database snapshots, the default security group locked down, and an S3 lifecycle rule). It's now 111 passed and 11 failed, and I left those 11 on purpose:
 
 | Checks | What they flag | Why I left them |
 |---|---|---|
