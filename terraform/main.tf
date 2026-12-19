@@ -552,3 +552,12 @@ resource "aws_iam_role_policy" "ecs_task_access" {
     )
   })
 }
+
+resource "aws_ecs_cluster" "app" {
+  name = "ct-tf-cluster"
+}
+
+resource "aws_cloudwatch_log_group" "app" {
+  name              = "/ecs/ct-tf-app"
+  retention_in_days = 7
+}
