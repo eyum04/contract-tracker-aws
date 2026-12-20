@@ -610,3 +610,21 @@ resource "aws_ecs_task_definition" "app" {
     ]
   }])
 }
+
+resource "aws_lb_target_group" "ecs" {
+  name                 = "ct-tf-ecs-tg"
+  port                 = 8080
+  protocol             = "HTTP"
+  vpc_id               = aws_vpc.main.id
+  target_type          = "ip"
+  deregistration_delay = 30
+
+  health_check {
+    path                = "/health"
+    interval            = 15
+    timeout             = 5
+    healthy_threshold   = 2
+    unhealthy_threshold = 2
+    matcher             = "200"
+  }
+}
