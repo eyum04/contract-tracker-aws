@@ -561,3 +561,52 @@ resource "aws_cloudwatch_log_group" "app" {
   name              = "/ecs/ct-tf-app"
   retention_in_days = 7
 }
+
+resource "aws_ecs_task_definition" "app" {
+  count                    = var.stack_up ? 1 : 0
+  family                   = "ct-tf-app"
+  network_mode             = "awsvpc"
+  requires_compatibilities = ["FARGATE"]
+  cpu                      = "256"
+  memory                   = "512"
+
+  execution_role_arn = aws_iam_role.ecs_execution.arn
+  task_role_arn      = aws_iam_role.ecs_task.arn
+
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "ARM64"
+  }
+
+  container_definitions = jsonencode([{
+    name      = "app"
+    image     = "${aws_ecr_repository.app.repository_url}:v1"
+    essential = true
+    portMappings = [{
+      containerPort = 8080
+      protocol      = "tcp"
+    }]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        awslogs-group         = aws_cloudwatch_log_group.app.name
+        awslogs-region        = "us-west-2"
+        awslogs-stream-prefix = "app"
+      }
+    }
+    environment = [
+      {
+        name  = "BUCKET_NAME"
+        value = aws_s3_bucket.contracts.bucket
+      },
+      {
+        name  = "DB_SECRET_ID"
+        value = aws_db_instance.db[0].master_user_secret[0].secret_arn
+      },
+      {
+        name  = "DB_HOST"
+        value = aws_db_instance.db[0].address
+      }
+    ]
+  }])
+}

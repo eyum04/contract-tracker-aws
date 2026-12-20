@@ -835,3 +835,17 @@ Next step after the local container was getting the image somewhere AWS can pull
 - I pasted a screenshot with my account number in it. I'm covering that now, and I keep it out of the repo.
 
 **Next:** run the image on ECS Fargate with Terraform, behind the same load balancer, under the stack_up switch.
+
+
+## ECS Fargate: roles, cluster, log group
+
+- Started moving the app from EC2 servers to containers on ECS Fargate. Same app, same ALB, different place to run it.
+- ECS needs two roles, and I mixed them up at first:
+  - Execution role (ct-tf-ecs-execution-role): ECS uses it to pull my image from ECR and write logs. I attached the AWS-made AmazonECSTaskExecutionRolePolicy.
+  - Task role (ct-tf-ecs-task-role): the app's own identity while it runs. This is what my laptop container was missing when it got NoCredentialsError.
+- Both roles trust ecs-tasks.amazonaws.com. My EC2 role trusts ec2.amazonaws.com, so containers can't use it.
+- The task role has the same permissions as my EC2 role: S3 only under contracts/*, and GetSecretValue on the DB secret. The secret part only exists when stack_up is true because the database only exists then.
+- Created the ECS cluster (ct-tf-cluster) and a CloudWatch log group (/ecs/ct-tf-app) with 7-day retention so logs don't pile up. This is my first real use of CloudWatch.
+- All of these are free, so none of them are behind the stack_up switch.
+- Mistake: I typed git push for add-ecr-cluster instead of add-ecs-cluster. Git said the branch didn't match anything. The commit was fine, I just retyped the push with the right name.
+- Next: the task definition, a second target group (ip type for Fargate), and the service.
