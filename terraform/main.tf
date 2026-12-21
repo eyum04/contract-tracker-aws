@@ -356,7 +356,7 @@ resource "aws_lb_listener" "http" {
   protocol          = "HTTP"
   default_action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.app.arn
+    target_group_arn = var.run_on == "ecs" ? aws_lb_target_group.ecs.arn : aws_lb_target_group.app.arn
   }
 }
 
