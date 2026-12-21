@@ -428,9 +428,9 @@ resource "aws_launch_template" "app" {
 resource "aws_autoscaling_group" "app" {
   count            = var.stack_up ? 1 : 0
   name             = "ct-tf-asg"
-  min_size         = 2
-  max_size         = 4
-  desired_capacity = 2
+  min_size         = var.run_on == "ec2" ? 2 : 0
+  max_size         = var.run_on == "ec2" ? 4 : 0
+  desired_capacity = var.run_on == "ec2" ? 2 : 0
   vpc_zone_identifier = [
     aws_subnet.subnets["app-a"].id,
     aws_subnet.subnets["app-b"].id

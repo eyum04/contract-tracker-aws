@@ -9,3 +9,14 @@ variable "stack_up" {
   type        = bool
   default     = false
 }
+
+variable "run_on" {
+  description = "Where the app runs: ec2 (Auto Scaling servers) or ecs (Fargate containers)"
+  type        = string
+  default     = "ec2"
+
+  validation {
+    condition     = contains(["ec2", "ecs"], var.run_on)
+    error_message = "run_on must be either 'ec2' or 'ecs'"
+  }
+}
