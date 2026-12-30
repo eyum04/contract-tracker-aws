@@ -64,6 +64,15 @@ flowchart TB
 ![VPC resource map](docs/screenshots/vpc-resource-map.png)
 *VPC resource map: six subnets across two AZs and three route tables.*
 
+![ECS service running](docs/screenshots/ecs-service-running.png)
+*The ECS Fargate service with 2 of 2 tasks running.*
+
+![ECS healthy targets](docs/screenshots/ecs-targets-healthy.png)
+*The ECS target group with both containers healthy, one in each AZ.*
+
+![ECS logs](docs/screenshots/ecs-logs.png)
+*Container logs in CloudWatch: gunicorn starting with two workers.*
+
 ## What I tested on purpose (Phase 6)
 
 | Exercise | What I did | What happened | What I learned |
@@ -90,6 +99,22 @@ I built the stack by hand in the console first so I'd understand every piece, th
 To run it: `cd terraform`, `terraform init`, then `terraform apply -var="stack_up=true"`. To shut it down, run `terraform apply` again without the variable. The bucket names in `variables.tf` and `backend.tf` are mine, so anyone else would need to pick their own.
 
 
+## Containers (Docker, ECR, ECS Fargate)
+
+I also packaged the app as a container and ran it on ECS Fargate behind the same load balancer. The EC2 version still works. One variable, `run_on`, picks which one gets the traffic.
+
+- **Docker:** `app/Dockerfile` builds the Flask app into an image that runs under gunicorn on port 8080. I built it on an Apple silicon Mac, so it's an ARM64 image and the Fargate task is set to ARM64 too.
+- **ECR:** a private repository with immutable tags, scan on push, and KMS encryption.
+- **ECS Fargate:** a cluster, a task definition (0.25 vCPU, 0.5 GB), and a service that keeps 2 containers running in the two private app subnets. They use the same app security group as the EC2 servers, so only the load balancer can reach port 8080.
+- **Two roles:** an execution role (ECS uses it to pull the image and write logs) and a task role (the app's own identity, limited to the `contracts/` folder in S3 and the database secret).
+- **Logs:** go to a CloudWatch log group with 7-day retention.
+- **The switch:** `run_on` is `"ec2"` (default) or `"ecs"`. With `"ecs"`, the listener sends traffic to an `ip` target group, the EC2 Auto Scaling group goes to 0, and the ECS service starts. Both modes also need `stack_up = true`.
+
+I tested it once with `run_on = "ecs"`: 2 of 2 tasks running, 2 healthy targets in two AZs, a contract uploaded through the container, and logs in CloudWatch. Then I tore it down. The test cost well under a dollar.
+
+Not done yet: a container health check, CloudWatch alarms, autoscaling for the containers, and a pipeline that builds and pushes images.
+
+
 ## CI/CD pipeline (GitHub Actions)
 
 Every pull request, and every push to `main`, runs a workflow (`.github/workflows/terraform.yml`) that checks the Terraform with `fmt -check`, `init`, `validate` and `plan`.
@@ -102,16 +127,18 @@ Every pull request, and every push to `main`, runs a workflow (`.github/workflow
 
 ## Security scan (Checkov)
 
-The pipeline also runs Checkov on the Terraform. For now it's report-only, so it lists findings but doesn't fail the build. I fixed the cheap ones (descriptions on every security group rule, tags copied to database snapshots, the default security group locked down, and an S3 lifecycle rule). It's now 111 passed and 11 failed, and I left those 11 on purpose:
+The pipeline also runs Checkov on the Terraform. For now it's report-only, so it lists findings but doesn't fail the build. I fixed the cheap ones (descriptions on every security group rule, tags copied to database snapshots, the default security group locked down, and an S3 lifecycle rule). It's now 135 passed and 15 failed, and I left those 15 on purpose:
 
 | Checks | What they flag | Why I left them |
 |---|---|---|
-| CKV_AWS_260, CKV_AWS_103, CKV_AWS_378, CKV2_AWS_20 | HTTP only: port 80 open to the internet, no TLS 1.2, no HTTP to HTTPS redirect, plain HTTP to the app | The app is HTTP only for now. HTTPS with ACM and a custom domain is on the roadmap and fixes all four. Port 80 has to be open to the world for a public website. |
+| CKV_AWS_260, CKV_AWS_103, CKV_AWS_378, CKV2_AWS_20 | HTTP only: port 80 open to the internet, no TLS 1.2, no HTTP to HTTPS redirect, plain HTTP to the app (on both the EC2 and ECS target groups) | The app is HTTP only for now. HTTPS with ACM and a custom domain is on the roadmap and fixes all four. Port 80 has to be open to the world for a public website. |
 | CKV2_AWS_28 | No WAF in front of the load balancer | A WAF adds a monthly cost that doesn't fit a learning budget. |
 | CKV_AWS_144 | No S3 cross-region replication | It doubles the storage cost for test contracts. |
 | CKV_AWS_145 | S3 uses SSE-S3 instead of a KMS key | The bucket is still encrypted. A KMS key adds cost and setup. |
 | CKV2_AWS_62 | No S3 event notifications | Nothing in the app needs them. |
 | CKV2_AWS_11, CKV2_AWS_30, CKV_AWS_18 | No VPC flow logs, database query logging or S3 access logging | Good extras for later. Each one adds cost and more pieces to manage. |
+| CKV_AWS_65 | No container insights on the ECS cluster | Container insights is a paid CloudWatch feature, and the containers only run during tests. |
+| CKV_AWS_338, CKV_AWS_158 | Log group keeps logs for 7 days instead of a year, and uses default encryption instead of a KMS key | Seven days is plenty for a learning project, and a KMS key adds a monthly cost. The logs I looked at only hold startup lines and requests. |
 
 ## Cost control
 
@@ -148,8 +175,10 @@ The whole stack costs about **$0.12 per hour** while running (ALB, NAT gateway, 
 
 - [x] Rebuild the whole stack with Terraform (remote state)
 - [x] GitHub Actions CI/CD with OIDC (no long-lived keys)
-- [ ] tfsec/checkov scans in the pipeline
-- [ ] Containerize the app; add monitoring and alarms
+- [x] Checkov security scans in the pipeline
+- [x] Containerize the app: Docker image, ECR, and ECS Fargate (switch between EC2 and containers with one variable)
+- [ ] CloudWatch alarms and dashboards (logs are done, alarms aren't)
+- [ ] Multi-AZ database and a second NAT gateway for full high availability
 - [ ] HTTPS with ACM and a custom domain
 
 ## Repo layout
