@@ -849,3 +849,20 @@ Next step after the local container was getting the image somewhere AWS can pull
 - All of these are free, so none of them are behind the stack_up switch.
 - Mistake: I typed git push for add-ecr-cluster instead of add-ecs-cluster. Git said the branch didn't match anything. The commit was fine, I just retyped the push with the right name.
 - Next: the task definition, a second target group (ip type for Fargate), and the service.
+
+
+## ECS Fargate: task definition, service, and test run
+
+- Wrote the task definition (ct-tf-app). It's the instruction sheet for the container: image from my ECR repo (v1), 0.25 vCPU and 0.5 GB, ARM64 because I built the image on my Mac, port 8080, three settings (bucket, DB secret, DB host), and logs to my CloudWatch log group. It's behind stack_up because it points at the database.
+- Made a second target group with target type "ip". Fargate containers don't have instance IDs, so they can't go on my EC2 target group.
+- Added a second variable called run_on ("ec2" or "ecs", default "ec2"). It does three things: the listener sends visitors to whichever target group matches, the ECS service only exists when run_on is "ecs", and the EC2 Auto Scaling group goes to 0/0/0 so I'm not paying for both. It has a validation block so a typo like "banana" fails with a clear message.
+- I had to do the listener change before the service because AWS won't create a service whose target group isn't attached to a load balancer yet.
+- Wrote the ECS service: 2 containers in my two private app subnets, same app security group as the EC2 servers (only the ALB can reach port 8080), no public IP.
+- Checked everything with plan before building: the service shows up with stack_up=true and run_on=ecs, and not with stack_up=true alone.
+- Test run: plan said 11 to add, 2 to change, 0 to destroy. The 2 changes were the two permission slips getting the database secret line. Applied it with stack_up=true and run_on=ecs.
+- Results: ECS service showed 2 of 2 running, both targets healthy in two different AZs, and the app loaded through the load balancer. Uploaded a contract and it saved to the database and S3, so the task role works.
+- Logs showed up in CloudWatch, one stream per container. I saw gunicorn start with 2 workers. I didn't see request lines because gunicorn doesn't log access by default. I could add --access-logfile later.
+- ECS "health status" says Unknown. That's because I didn't define a container health check. The load balancer health check is the one that matters here. Something to add later.
+- Mistake: I uploaded my real resume as the test file and it showed in the S3 key. I deleted it afterward and used a fake file for screenshots.
+- Tore it down with a plain terraform apply (stack_up back to false). Plan afterward said No changes. Test cost was about 15 to 20 cents.
+- What's left: update the README and resume, and maybe add HTTPS or a Multi-AZ database later.
